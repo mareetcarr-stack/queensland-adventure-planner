@@ -14,6 +14,7 @@
 (() => {
     function initialiseDiscover() {
         const planner = window.AdventurePlanner;
+
         if (!planner) {
             console.error("Discover could not initialise: AdventurePlanner is missing.");
             return;
@@ -219,6 +220,7 @@
         feature.appendChild(panel);
 
         const style = document.createElement("style");
+
         style.textContent = `
             #discover-panel { margin-top: 22px; }
 
@@ -382,10 +384,14 @@
                 .discover-tab { flex:1; }
             }
         `;
+
         document.head.appendChild(style);
 
         let searchHasRun = false;
         let activeView = "explore";
+        let searchTimer = null;
+
+        const MAX_VISIBLE_RESULTS = 48;
 
         function getShortlist() {
             if (!Array.isArray(planner.data.shortlistedActivities)) {
@@ -602,11 +608,12 @@
             const shortlistButton = document.createElement("button");
             shortlistButton.type = "button";
             shortlistButton.className = "discover-shortlist-button";
+
             shortlistButton.addEventListener("click", () =>
                 toggleShortlist(activity.id)
             );
-            updateShortlistButton(shortlistButton, activity.id);
 
+            updateShortlistButton(shortlistButton, activity.id);
             actions.appendChild(shortlistButton);
 
             if (!isShortlistCard) {
@@ -621,6 +628,7 @@
                     planner.toggleCompleted(activity.id);
                     renderExplore();
                     renderShortlist();
+
                     document.dispatchEvent(
                         new CustomEvent("adventureplanner:datachanged")
                     );
@@ -638,10 +646,12 @@
 
             if (!searchHasRun) {
                 count.textContent = "";
+
                 const prompt = document.createElement("p");
                 prompt.className = "discover-empty";
                 prompt.textContent =
                     "Enter a keyword or choose one or more filters to find experiences. Your matching locations will appear on the map below.";
+
                 results.appendChild(prompt);
                 publishMapResults([], false);
                 return;
@@ -657,14 +667,26 @@
                 empty.className = "discover-empty";
                 empty.textContent =
                     "No matching experiences. Try a different keyword or adjust your filters.";
+
                 results.appendChild(empty);
                 publishMapResults([], true);
                 return;
             }
 
-            matches.forEach(activity => {
+            const visibleMatches = matches.slice(0, MAX_VISIBLE_RESULTS);
+
+            visibleMatches.forEach(activity => {
                 results.appendChild(createCard(activity));
             });
+
+            if (matches.length > MAX_VISIBLE_RESULTS) {
+                const more = document.createElement("p");
+                more.className = "discover-empty";
+                more.textContent =
+                    `Showing the first ${MAX_VISIBLE_RESULTS} experiences. Refine your search to narrow the results.`;
+
+                results.appendChild(more);
+            }
 
             publishMapResults(matches, true);
         }
@@ -673,10 +695,12 @@
             shortlistResults.replaceChildren();
 
             const ids = getShortlist();
+
             const saved = planner.getActivities()
                 .filter(activity => ids.has(activity.id));
 
             shortlistTab.textContent = `My Shortlist (${saved.length})`;
+
             shortlistCount.textContent =
                 `${saved.length} saved ${saved.length === 1 ? "experience" : "experiences"}`;
 
@@ -685,6 +709,7 @@
                 empty.className = "discover-empty";
                 empty.textContent =
                     "Your shortlist is empty. Switch to Explore and select Add to Shortlist on an experience you'd like to save.";
+
                 shortlistResults.appendChild(empty);
                 return;
             }
@@ -695,8 +720,24 @@
         }
 
         function runSearch() {
+            if (searchTimer !== null) {
+                window.clearTimeout(searchTimer);
+                searchTimer = null;
+            }
+
             searchHasRun = true;
             renderExplore();
+        }
+
+        function scheduleSearch() {
+            if (searchTimer !== null) {
+                window.clearTimeout(searchTimer);
+            }
+
+            searchTimer = window.setTimeout(() => {
+                searchTimer = null;
+                runSearch();
+            }, 350);
         }
 
         function clearFilters() {
@@ -708,6 +749,11 @@
             dog.value = "any";
             completion.value = "incomplete";
             petCheckbox.checked = false;
+
+            if (searchTimer !== null) {
+                window.clearTimeout(searchTimer);
+                searchTimer = null;
+            }
 
             searchHasRun = false;
             renderExplore();
@@ -724,10 +770,15 @@
             }
         }
 
-        exploreTab.addEventListener("click", () => switchView("explore"));
-        shortlistTab.addEventListener("click", () => switchView("shortlist"));
+        exploreTab.addEventListener("click", () =>
+            switchView("explore")
+        );
 
-        search.addEventListener("input", runSearch);
+        shortlistTab.addEventListener("click", () =>
+            switchView("shortlist")
+        );
+
+        search.addEventListener("input", scheduleSearch);
 
         [
             region,
@@ -737,7 +788,9 @@
             dog,
             completion,
             petCheckbox
-        ].forEach(control => control.addEventListener("change", runSearch));
+        ].forEach(control =>
+            control.addEventListener("change", runSearch)
+        );
 
         resetButton.addEventListener("click", clearFilters);
 
@@ -759,7 +812,11 @@
     }
 
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", initialiseDiscover, { once: true });
+        document.addEventListener(
+            "DOMContentLoaded",
+            initialiseDiscover,
+            { once: true }
+        );
     } else {
         initialiseDiscover();
     }
