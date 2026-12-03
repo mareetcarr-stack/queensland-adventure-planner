@@ -390,8 +390,12 @@
         let searchHasRun = false;
         let activeView = "explore";
         let searchTimer = null;
+        let mapUpdateTimer = null;
 
-        const MAX_VISIBLE_RESULTS = 48;
+        const MAX_VISIBLE_RESULTS = 12;
+        const SEARCH_DEBOUNCE_MS = 500;
+        const MAP_DEBOUNCE_MS = 900;
+        const searchableTextCache = new WeakMap();
 
         function getShortlist() {
             if (!Array.isArray(planner.data.shortlistedActivities)) {
@@ -486,33 +490,51 @@
                     return false;
                 }
 
-                const searchable = [
-                    activity.name,
-                    activity.destination,
-                    activity.region,
-                    activity.description,
-                    ...(activity.category || [])
-                ].join(" ").toLowerCase();
+                let searchable = searchableTextCache.get(activity);
+
+                if (searchable === undefined) {
+                    searchable = [
+                        activity.name,
+                        activity.destination,
+                        activity.region,
+                        activity.description,
+                        ...(activity.category || [])
+                    ].join(" ").toLowerCase();
+
+                    searchableTextCache.set(activity, searchable);
+                }
 
                 return terms.every(term => searchable.includes(term));
             });
         }
 
         function publishMapResults(items, hasSearch) {
-            window.adventurePlannerDiscoverResults = {
-                activities: items,
-                hasSearch
-            };
+            if (mapUpdateTimer !== null) {
+                window.clearTimeout(mapUpdateTimer);
+            }
 
-            document.dispatchEvent(new CustomEvent(
-                "adventureplanner:discoverresults",
-                {
-                    detail: {
-                        activities: items,
-                        hasSearch
+            const mapItems = Array.isArray(items)
+                ? items.slice(0, MAX_VISIBLE_RESULTS)
+                : [];
+
+            mapUpdateTimer = window.setTimeout(() => {
+                mapUpdateTimer = null;
+
+                window.adventurePlannerDiscoverResults = {
+                    activities: mapItems,
+                    hasSearch
+                };
+
+                document.dispatchEvent(new CustomEvent(
+                    "adventureplanner:discoverresults",
+                    {
+                        detail: {
+                            activities: mapItems,
+                            hasSearch
+                        }
                     }
-                }
-            ));
+                ));
+            }, MAP_DEBOUNCE_MS);
         }
 
         function updateShortlistButton(button, activityId) {
@@ -688,7 +710,7 @@
                 results.appendChild(more);
             }
 
-            publishMapResults(matches, true);
+            publishMapResults(visibleMatches, true);
         }
 
         function renderShortlist() {
@@ -737,7 +759,7 @@
             searchTimer = window.setTimeout(() => {
                 searchTimer = null;
                 runSearch();
-            }, 350);
+            }, SEARCH_DEBOUNCE_MS);
         }
 
         function clearFilters() {
@@ -753,6 +775,11 @@
             if (searchTimer !== null) {
                 window.clearTimeout(searchTimer);
                 searchTimer = null;
+            }
+
+            if (mapUpdateTimer !== null) {
+                window.clearTimeout(mapUpdateTimer);
+                mapUpdateTimer = null;
             }
 
             searchHasRun = false;
