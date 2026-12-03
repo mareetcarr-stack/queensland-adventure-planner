@@ -3,7 +3,7 @@
 
 /*
  * Adventure Planner — Main Navigation
- * Home is the primary day-planning experience.
+ * My Shortlist is accessed within Discover.
  */
 
 (() => {
@@ -17,11 +17,6 @@
                 id: "my-adventures",
                 label: "My Adventures",
                 url: "my-adventures.html"
-            },
-            {
-                id: "shortlist",
-                label: "My Shortlist",
-                url: "shortlist.html?view=saved"
             }
         ];
 
